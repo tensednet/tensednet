@@ -135,109 +135,114 @@ namespace tensednet {
      
     static int64_t numel_of(const TensorImpl* t) { return numel_from_shape(t->shape); }
 
+    // ----- broadcasting stuff -----
+
+    static std::vector<int64_t> pad_left(const std::vector<int64_t>& shape, size_t rank) {
+        // (3,) -> (1, 3) n so on
+        std::vector<int64_t> out(rank - shape.size(), 1);
+        out.insert(out.end(), shape.begin(), shape.end());
+        return out;
+    }
+
+    static std::vector<int64_t> broadcast_shapes(const std::vector<int64_t>& a, const std::vector<int64_t>& b) {
+        size_t rank = std::max(a.size(), b.size());
+        auto pa = pad_left(a, rank), pb = pad_left(b, rank);
+        std::vector<int64_t> out(rank);
+        for (size_t i = 0; i < rank; ++i) {
+            if (pa[i] != pb[i] && pa[i] != 1 && pb[i] != 1)
+                throw std::runtime_error("Shapes can't be broadcasted, they just don't get along");
+            out[i] = std::max(pa[i], pb[i]);
+        }
+        return out;
+    }
+
+    // strides for reading a small tensor as if it had out_shape
+    // stretched dims get stride 0 so we keep reading the same element
+    static std::vector<int64_t> broadcast_batch_strides(const std::vector<int64_t>& small_shape, const std::vector<int64_t>& out_shape) {
+        auto padded = pad_left(small_shape, out_shape.size());
+        auto strides = contiguous_strides(padded);
+        for (size_t i = 0; i < padded.size(); ++i)
+            if (padded[i] == 1) strides[i] = 0;
+        return strides;
+    }
+
+    // for every element in the output, which element of the input do we read
+    static std::vector<int64_t> broadcast_index(const std::vector<int64_t>& small_shape, const std::vector<int64_t>& out_shape) {
+        auto strides = broadcast_batch_strides(small_shape, out_shape);
+        auto out_strides = contiguous_strides(out_shape);
+        std::vector<int64_t> index(numel_from_shape(out_shape), 0);
+        for (size_t i = 0; i < index.size(); ++i)
+            for (size_t d = 0; d < out_shape.size(); ++d)
+                index[i] += ((int64_t)i / out_strides[d]) % out_shape[d] * strides[d];
+        return index;
+    }
+
     // ----- eleement-wsie operations -----
 
-    Tensor Tensor::operator+(const Tensor& other) const {
-        if (numel() != other.numel())
-            throw std::runtime_error("Shape mismatch for addition: " + shape_str() + " vs " + other.shape_str());
-     
+    // +, - n * are the same thing wearing different hats, so one func does all of them
+    // f is the op, da n db are the local derivatives wrt a n b
+    template <typename F, typename DA, typename DB>
+    static Tensor binary_op(const Tensor& x, const Tensor& y, F f, DA da, DB db) {
+        auto shape = broadcast_shapes(x.shape(), y.shape());
+        auto ia = broadcast_index(x.shape(), shape);
+        auto ib = broadcast_index(y.shape(), shape);
+
         Tensor out;
-        out.impl = make_impl(impl->shape, impl->requires_grad || other.impl->requires_grad);
-        const float* a_p = data_ptr();
-        const float* b_p = other.data_ptr();
+        out.impl = make_impl(shape, x.requires_grad() || y.requires_grad());
+        const float* a_p = x.data_ptr();
+        const float* b_p = y.data_ptr();
         float* o_p = out.data_ptr();
-        int64_t n = numel();
-        for (int64_t i = 0; i < n; ++i) o_p[i] = a_p[i] + b_p[i];
-     
-        if (out.impl->requires_grad) {
-            auto a = impl, b = other.impl;
+        int64_t n = out.numel();
+        for (int64_t i = 0; i < n; ++i) o_p[i] = f(a_p[ia[i]], b_p[ib[i]]);
+
+        if (out.requires_grad()) {
+            auto a = x.impl, b = y.impl;
             // raw pointer on purpose, o owns this lambda so a shared_ptr here would never die (memory leak arc)
             TensorImpl* o = out.impl.get();
             o->parents = {a, b};
-            o->backward_fn = [a, b, o]() {
-                int64_t n = numel_of(o);
-                const float* og = o->grad_storage->ptr.get();
-                if (a->requires_grad) accumulate_grad(a, og, n); // d(a+b)/da = 1
-                if (b->requires_grad) accumulate_grad(b, og, n); // d(a+b)/db = 1
-            };
-        }
-        return out;
-    }
-
-    Tensor Tensor::operator-(const Tensor& other) const {
-        if (numel() != other.numel())
-            throw std::runtime_error("Shape mismatch for subtraction: " + shape_str() + " vs " + other.shape_str());
-     
-        Tensor out;
-        out.impl = make_impl(impl->shape, impl->requires_grad || other.impl->requires_grad);
-        const float* a_p = data_ptr();
-        const float* b_p = other.data_ptr();
-        float* o_p = out.data_ptr();
-        int64_t n = numel();
-        for (int64_t i = 0; i < n; ++i) o_p[i] = a_p[i] - b_p[i];
-     
-        if (out.impl->requires_grad) {
-            auto a = impl, b = other.impl;
-            TensorImpl* o = out.impl.get();
-            o->parents = {a, b};
-            o->backward_fn = [a, b, o]() {
-                int64_t n = numel_of(o);
-                const float* og = o->grad_storage->ptr.get();
-                if (a->requires_grad) accumulate_grad(a, og, n); // d(a-b)/da = 1
-                if (b->requires_grad) {
-                    std::vector<float> neg(n);
-                    for (int64_t i = 0; i < n; ++i) neg[i] = -og[i];
-                    accumulate_grad(b, neg.data(), n); // d(a-b)/db = -1
-                }
-            };
-        }
-        return out;
-    }
-
-    Tensor Tensor::operator*(const Tensor& other) const {
-        if (numel() != other.numel())
-            throw std::runtime_error("Shape mismatch for multiplication: " + shape_str() + " vs " + other.shape_str());
-     
-        Tensor out;
-        out.impl = make_impl(impl->shape, impl->requires_grad || other.impl->requires_grad);
-        const float* a_p = data_ptr();
-        const float* b_p = other.data_ptr();
-        float* o_p = out.data_ptr();
-        int64_t n = numel();
-        for (int64_t i = 0; i < n; ++i) o_p[i] = a_p[i] * b_p[i];
-     
-        if (out.impl->requires_grad) {
-            auto a = impl, b = other.impl;
-            TensorImpl* o = out.impl.get();
-            o->parents = {a, b};
-            o->backward_fn = [a, b, o]() {
-                int64_t n = numel_of(o);
+            o->backward_fn = [a, b, o, ia, ib, da, db]() {
                 const float* og = o->grad_storage->ptr.get();
                 const float* ad = a->storage->ptr.get() + a->offset;
                 const float* bd = b->storage->ptr.get() + b->offset;
+                int64_t n = (int64_t)ia.size();
+                // if something was broadcasted its grads pile up in the same slot
                 if (a->requires_grad) {
-                    std::vector<float> contrib(n);
-                    for (int64_t i = 0; i < n; ++i) contrib[i] = og[i] * bd[i]; // d(ab)/da = b
-                    accumulate_grad(a, contrib.data(), n);
+                    std::vector<float> contrib(numel_from_shape(a->shape), 0.0f);
+                    for (int64_t i = 0; i < n; ++i) contrib[ia[i]] += og[i] * da(ad[ia[i]], bd[ib[i]]);
+                    accumulate_grad(a, contrib.data(), (int64_t)contrib.size());
                 }
                 if (b->requires_grad) {
-                    std::vector<float> contrib(n);
-                    for (int64_t i = 0; i < n; ++i) contrib[i] = og[i] * ad[i]; // d(ab)/db = a
-                    accumulate_grad(b, contrib.data(), n);
+                    std::vector<float> contrib(numel_from_shape(b->shape), 0.0f);
+                    for (int64_t i = 0; i < n; ++i) contrib[ib[i]] += og[i] * db(ad[ia[i]], bd[ib[i]]);
+                    accumulate_grad(b, contrib.data(), (int64_t)contrib.size());
                 }
             };
         }
         return out;
     }
 
+    Tensor Tensor::operator+(const Tensor& other) const {
+        return binary_op(*this, other,
+            [](float a, float b) { return a + b; },
+            [](float, float) { return 1.0f; },   // d(a+b)/da = 1
+            [](float, float) { return 1.0f; });  // d(a+b)/db = 1
+    }
+
+    Tensor Tensor::operator-(const Tensor& other) const {
+        return binary_op(*this, other,
+            [](float a, float b) { return a - b; },
+            [](float, float) { return 1.0f; },   // d(a-b)/da = 1
+            [](float, float) { return -1.0f; }); // d(a-b)/db = -1
+    }
+
+    Tensor Tensor::operator*(const Tensor& other) const {
+        return binary_op(*this, other,
+            [](float a, float b) { return a * b; },
+            [](float, float b) { return b; },    // d(ab)/da = b
+            [](float a, float) { return a; });   // d(ab)/db = a
+    }
+
     // ---- matrix multiplication -----
-
-
-    static std::vector<int64_t> pad_left(const std::vector<int64_t>& shape, size_t rank) {}
-
-    static std::vector<int64_t> broadcast_shapes(const std::vector<int64_t>& a, const std::vector<int64_t>& b) {}
-
-    static std::vector<int64_t> broadcast_batch_strides(const std::vector<int64_t>& small_shape, const std::vector<int64_t>& out_shape) {}
 
     static void matmul_2d(const float* A, const float* B, float* O, int64_t M, int64_t K, int64_t N) {
         std::fill(O, O + M * N, 0.0f);
@@ -247,6 +252,69 @@ namespace tensednet {
                 for (int64_t j = 0; j < N; ++j)
                     O[i * N + j] += a_ik * B[k * N + j];
             }
+    }
+    static std::vector<float> transpose_2d(const float* A, int64_t M, int64_t N) {
+        std::vector<float> T(M * N);
+        for (int64_t i = 0; i < M; ++i)
+            for (int64_t j = 0; j < N; ++j)
+                T[j * M + i] = A[i * N + j];
+        return T;
+    }
+
+    Tensor Tensor::matmul(const Tensor& other) const {
+        if (ndim() < 2 || other.ndim() < 2)
+            throw std::runtime_error("matmul needs atleast 2d tensors, got " + shape_str() + " n " + other.shape_str());
+
+        int64_t M = shape()[ndim() - 2], K = shape()[ndim() - 1];
+        int64_t N = other.shape()[other.ndim() - 1];
+        if (other.shape()[other.ndim() - 2] != K)
+            throw std::runtime_error("Shape mismatch for matmul: " + shape_str() + " vs " + other.shape_str());
+
+        // everything before the last 2 dims is batch stuff
+        std::vector<int64_t> a_batch(shape().begin(), shape().end() - 2);
+        std::vector<int64_t> b_batch(other.shape().begin(), other.shape().end() - 2);
+        auto batch = broadcast_shapes(a_batch, b_batch);
+        auto ia = broadcast_index(a_batch, batch);
+        auto ib = broadcast_index(b_batch, batch);
+
+        auto out_shape = batch;
+        out_shape.push_back(M);
+        out_shape.push_back(N);
+
+        Tensor out;
+        out.impl = make_impl(out_shape, requires_grad() || other.requires_grad());
+        for (size_t t = 0; t < ia.size(); ++t)
+            matmul_2d(data_ptr() + ia[t] * M * K, other.data_ptr() + ib[t] * K * N,
+                      out.data_ptr() + t * M * N, M, K, N);
+
+        if (out.requires_grad()) {
+            auto a = impl, b = other.impl;
+            TensorImpl* o = out.impl.get();
+            o->parents = {a, b};
+            o->backward_fn = [a, b, o, ia, ib, M, K, N]() {
+                const float* og = o->grad_storage->ptr.get();
+                const float* ad = a->storage->ptr.get() + a->offset;
+                const float* bd = b->storage->ptr.get() + b->offset;
+                std::vector<float> ga(numel_from_shape(a->shape), 0.0f);
+                std::vector<float> gb(numel_from_shape(b->shape), 0.0f);
+                std::vector<float> tmp_a(M * K), tmp_b(K * N);
+
+                for (size_t t = 0; t < ia.size(); ++t) {
+                    const float* G = og + t * M * N;
+                    // dA = G @ B^T
+                    auto Bt = transpose_2d(bd + ib[t] * K * N, K, N);
+                    matmul_2d(G, Bt.data(), tmp_a.data(), M, N, K);
+                    for (int64_t i = 0; i < M * K; ++i) ga[ia[t] * M * K + i] += tmp_a[i];
+                    // dB = A^T @ G
+                    auto At = transpose_2d(ad + ia[t] * M * K, M, K);
+                    matmul_2d(At.data(), G, tmp_b.data(), K, M, N);
+                    for (int64_t i = 0; i < K * N; ++i) gb[ib[t] * K * N + i] += tmp_b[i];
+                }
+                if (a->requires_grad) accumulate_grad(a, ga.data(), (int64_t)ga.size());
+                if (b->requires_grad) accumulate_grad(b, gb.data(), (int64_t)gb.size());
+            };
+        }
+        return out;
     }
     
     // ----- relu -----
