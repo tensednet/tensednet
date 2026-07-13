@@ -15,7 +15,11 @@ namespace tensednet {
             : ptr(new float[n](), std::default_delete<float[]>()), size(n) {}
 
         Storage(float* raw, int64_t n, std::function<void(float*)> deleter)
-            : ptr(raw, deleter), size(n) {}
+            : size(n) {
+            // calling an empty std::function = instant crash, so no deleter means "not my problem"
+            if (!deleter) deleter = [](float*) {};
+            ptr = std::shared_ptr<float[]>(raw, deleter);
+        }
     };
 
     struct TensorImpl {
@@ -25,7 +29,7 @@ namespace tensednet {
         std::vector<int64_t> strides;
 
         bool requires_grad{false};
-        std::shared_ptr<TensorImpl> grad_storage;
+        std::shared_ptr<Storage> grad_storage; // grads are just floats, no need for a whole tensor
         
         std::function<void()> backward_fn;
          

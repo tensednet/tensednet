@@ -133,7 +133,7 @@ namespace tensednet {
         for (int64_t i = 0; i < count; ++i) g[i] += contrib[i];
     }
      
-    static int64_t numel_of(const std::shared_ptr<TensorImpl>& t) { return numel_from_shape(t->shape); }
+    static int64_t numel_of(const TensorImpl* t) { return numel_from_shape(t->shape); }
 
     // ----- eleement-wsie operations -----
 
@@ -150,7 +150,9 @@ namespace tensednet {
         for (int64_t i = 0; i < n; ++i) o_p[i] = a_p[i] + b_p[i];
      
         if (out.impl->requires_grad) {
-            auto a = impl, b = other.impl, o = out.impl;
+            auto a = impl, b = other.impl;
+            // raw pointer on purpose, o owns this lambda so a shared_ptr here would never die (memory leak arc)
+            TensorImpl* o = out.impl.get();
             o->parents = {a, b};
             o->backward_fn = [a, b, o]() {
                 int64_t n = numel_of(o);
@@ -175,7 +177,8 @@ namespace tensednet {
         for (int64_t i = 0; i < n; ++i) o_p[i] = a_p[i] - b_p[i];
      
         if (out.impl->requires_grad) {
-            auto a = impl, b = other.impl, o = out.impl;
+            auto a = impl, b = other.impl;
+            TensorImpl* o = out.impl.get();
             o->parents = {a, b};
             o->backward_fn = [a, b, o]() {
                 int64_t n = numel_of(o);
@@ -204,7 +207,8 @@ namespace tensednet {
         for (int64_t i = 0; i < n; ++i) o_p[i] = a_p[i] * b_p[i];
      
         if (out.impl->requires_grad) {
-            auto a = impl, b = other.impl, o = out.impl;
+            auto a = impl, b = other.impl;
+            TensorImpl* o = out.impl.get();
             o->parents = {a, b};
             o->backward_fn = [a, b, o]() {
                 int64_t n = numel_of(o);
@@ -256,7 +260,8 @@ namespace tensednet {
         for (int64_t i = 0; i < n; ++i) o_p[i] = std::max(0.0f, a_p[i]);
      
         if (out.impl->requires_grad) {
-            auto a = impl, o = out.impl;
+            auto a = impl;
+            TensorImpl* o = out.impl.get();
             o->parents = {a};
             o->backward_fn = [a, o]() {
                 int64_t n = numel_of(o);
@@ -282,11 +287,12 @@ namespace tensednet {
         out.data_ptr()[0] = total;
      
         if (out.impl->requires_grad) {
-            auto a = impl, o = out.impl;
+            auto a = impl;
+            TensorImpl* o = out.impl.get();
             o->parents = {a};
             o->backward_fn = [a, o]() {
                 float g = o->grad_storage->ptr.get()[0];
-                std::vector<float> contrib(numel_of(a), g); // d(sum)/da_i = 1
+                std::vector<float> contrib(numel_of(a.get()), g); // d(sum)/da_i = 1
                 accumulate_grad(a, contrib.data(), (int64_t)contrib.size());
             };
         }
@@ -303,11 +309,12 @@ namespace tensednet {
         out.data_ptr()[0] = total / (float)n;
      
         if (out.impl->requires_grad) {
-            auto a = impl, o = out.impl;
+            auto a = impl;
+            TensorImpl* o = out.impl.get();
             o->parents = {a};
             o->backward_fn = [a, o, n]() {
                 float g = o->grad_storage->ptr.get()[0];
-                std::vector<float> contrib(numel_of(a), g / (float)n); // d(mean)/da_i = 1/n
+                std::vector<float> contrib(numel_of(a.get()), g / (float)n); // d(mean)/da_i = 1/n
                 accumulate_grad(a, contrib.data(), (int64_t)contrib.size());
             };
         }
@@ -317,6 +324,11 @@ namespace tensednet {
     // ----- backward / zero_grad impl -----
 
     void Tensor::backward() {
+        if (!impl->requires_grad)
+            throw std::runtime_error("backward() on a tensor that doesn't require grad, nothing to do here");
+        if (numel() != 1)
+            throw std::runtime_error("backward() only works on a scalar loss, got " + shape_str());
+
         // build the grpah in topological order using dfs
         // this makes sure that before a node's backward_fn runs
         // every node that depnds on it has alr been added to node->grad
