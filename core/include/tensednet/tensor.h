@@ -47,6 +47,8 @@ namespace tensednet
         Tensor sum() const;
         Tensor mean() const;
 
+        void add_(const std::vector<float>& delta, float alpha = 1.0f); // in place, for optimizers
+
         void backward();
         void zero_grad();
     };

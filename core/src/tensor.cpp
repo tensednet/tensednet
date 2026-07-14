@@ -391,6 +391,13 @@ namespace tensednet {
 
     // ----- backward / zero_grad impl -----
 
+    void Tensor::add_(const std::vector<float>& delta, float alpha) {
+        if ((int64_t)delta.size() != numel())
+            throw std::invalid_argument("add_ got " + std::to_string(delta.size()) + " values for shape " + shape_str());
+        float* p = data_ptr();
+        for (size_t i = 0; i < delta.size(); ++i) p[i] += alpha * delta[i];
+    }
+
     void Tensor::backward() {
         if (!impl->requires_grad)
             throw std::runtime_error("backward() on a tensor that doesn't require grad, nothing to do here");
@@ -412,8 +419,12 @@ namespace tensednet {
             };
         build(impl);
      
+        // wipe old grads of the in-between nodes, otherwise calling backward() twice double counts them
+        // leafs keep theirs, thats what zero_grad is for
+        for (auto* node : topo)
+            if (node->backward_fn) node->grad_storage.reset();
+
         // start this tensor's grad with 1s (dL/dL = 1)
-        // assumes backward() is called on the final scalar loss
         impl->grad_storage = std::make_shared<Storage>(numel());
         std::fill(impl->grad_storage->ptr.get(), impl->grad_storage->ptr.get() + numel(), 1.0f);
      
