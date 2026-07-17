@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61", "wheel", "pybind11>=2.10"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tensednet"
+version = "0.1.0"
+description = "A deep learning framework from scratch in C++ with Python bindings"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/tensednet/tensednet"
+
+[tool.setuptools.packages.find]
+include = ["tensednet*"]

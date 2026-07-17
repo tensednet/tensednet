@@ -2,33 +2,42 @@
 #include <vector>
 #include <memory>
 #include <string>
-#include <functional>
+#include <cstdint>
+#include "tensednet/tensor_impl.h"
 
-using namespace std;
 namespace tensednet
 {
     class Tensor
     {
     public:
-        vector<float> data;
-        vector<int64_t> shape;
+        std::shared_ptr<TensorImpl> impl;
+     
+        Tensor();
+        Tensor(std::vector<float> data, std::vector<int64_t> shape, bool requires_grad = false);
 
-        bool rquired_grad{false};
-        vector<float> grad;
-        function<void()> backward_fn;
+        static Tensor zeros(const std::vector<int64_t>& shape, bool requires_grad = false);
+        static Tensor ones(const std::vector<int64_t>& shape, bool requires_grad = false);
+        static Tensor rand(const std::vector<int64_t>& shape, bool requires_grad = false);
+        static Tensor from_scalar(float value, bool requires_grad = false);
 
-        Tensor() = default;
-        Tensor(vector<float> data, vector<int64_t> shape, bool rquired_grad = false);
+        static Tensor from_blob(float* raw, std::vector<int64_t> shape, std::function<void(float*)> deleter = nullptr, bool requires_grad = false);
 
-        static Tensor zeros(vector<int64_t> shape, bool rquired_grad = false);
-        static Tensor ones(vector<int64_t> shape, bool rquired_grad = false);
-        static Tensor random(vector<int64_t> shape, bool rquired_grad = false);
-        static Tensor from_scalar(float value, bool rquired_grad = false);
+        float* data_ptr() { return impl->storage->ptr.get() + impl->offset; }
+        const float* data_ptr() const { return impl->storage->ptr.get() + impl->offset; }
+        float* grad_ptr(); // alloc grad_storage if not exists (on first call)
+        bool has_grad() const { return (bool)impl->grad_storage; }
+     
+        const std::vector<int64_t>& shape() const { return impl->shape; }
+        const std::vector<int64_t>& strides() const { return impl->strides; }
+        bool requires_grad() const { return impl->requires_grad; }
+        void set_requires_grad(bool rg) { impl->requires_grad = rg; }
 
+        std::vector<float> data() const;
+        std::vector<float> grad() const;
 
         int64_t numel() const;
-        int64_t ndim() const{return (int64_t)shape.size();}
-        string shape_str() const;
+        int64_t ndim() const { return (int64_t)impl->shape.size(); }
+        std::string shape_str() const;
 
         Tensor operator+(const Tensor& other) const;
         Tensor operator*(const Tensor& other) const;
@@ -37,6 +46,8 @@ namespace tensednet
         Tensor relu() const;
         Tensor sum() const;
         Tensor mean() const;
+
+        void add_(const std::vector<float>& delta, float alpha = 1.0f); // in place, for optimizers
 
         void backward();
         void zero_grad();
