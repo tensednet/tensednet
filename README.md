@@ -33,6 +33,35 @@ for epoch in range(2000):
     opt.step()
 ```
 
+### Another one: learn y = x²
+
+A slightly bigger network fits a curve and is then tested on points it never saw (full script in [`examples/regression.py`](examples/regression.py)):
+
+```python
+import numpy as np
+import tensednet as tn
+from tensednet import nn, optim
+
+tn.manual_seed(0)
+
+xs = np.linspace(-1, 1, 64, dtype=np.float32).reshape(-1, 1)
+x, y = tn.Tensor(xs), tn.Tensor(xs ** 2)
+
+model = nn.Sequential(nn.Linear(1, 16), nn.ReLU(), nn.Linear(16, 16), nn.ReLU(), nn.Linear(16, 1))
+opt = optim.SGD(model.parameters(), lr=0.05)
+
+for epoch in range(3001):
+    loss = nn.mse_loss(model(x), y)
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+
+test = np.array([[-0.9], [0.3], [0.8]], dtype=np.float32)
+print(model(tn.Tensor(test)).data.ravel())   # close to [0.81, 0.09, 0.64]
+```
+
+More in the [usage guide](docs/usage.md).
+
 ## What's in here
 
 - `Tensor` (float32, CPU) with reverse mode autograd
