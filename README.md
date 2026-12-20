@@ -1,12 +1,32 @@
-# TensedNet
+<h3 align="center">
+<pre>
+  _____                    _ _ _   _      _   
+ |_   _|__ _ __  ___  ___  __| | \ | | ___| |_ 
+   | |/ _ \ '_ \/ __|/ _ \/ _` |  \| |/ _ \ __|
+   | |  __/ | | \__ \  __/ (_| | |\  |  __/ |_ 
+   |_|\___|_| |_|___/\___|\__,_|_| \_|\___|\__|
+</pre>
+</h3>
 
-[![PyPI](https://img.shields.io/pypi/v/tensednet.svg)](https://pypi.org/project/tensednet/)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://pypi.org/project/tensednet/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+<p align="center">A deep learning framework written from scratch in C++, usable from Python through pybind11.</p>
 
-A deep learning framework written from scratch in C++, usable from Python through pybind11.
+<p align="center">
+  <a href="https://pypi.org/project/tensednet/"><img src="https://img.shields.io/pypi/v/tensednet.svg" alt="PyPI"></a>
+  <a href="https://img.shields.io/badge/python-3.9%2B-blue.svg" alt="Python"></a>
+  <a href="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>
+</p>
 
-It's tiny (v0.1.0), but it can train a neural network end to end, autograd and all, and it doesn't segfault (on a good day).
+<h3 align="center">
+  Quick Links:
+  [<a href="https://github.com/tensednet/tensednet/wiki/Installation">Installation</a>]
+  [<a href="docs/usage.md">Usage Guide</a>]
+  [<a href="https://github.com/tensednet/tensednet/wiki">Wiki</a>]
+  [<a href="https://github.com/tensednet/tensednet/wiki/Roadmap">Roadmap</a>]
+</h3>
+
+> "Tiny (v0.1.0), end to end autograd, and doesn't segfault (on a good day)."
+
+**TensedNet** is a compact deep learning engine built from scratch in C++17 and exposed to Python via `pybind11`. It trains neural networks end to end with reverse mode autograd, broadcasting arithmetic, batched matrix multiplication, and familiar `nn` / `optim` modules without pulling in a heavy runtime.
 
 ## Install
 
@@ -14,11 +34,12 @@ It's tiny (v0.1.0), but it can train a neural network end to end, autograd and a
 pip install tensednet
 ```
 
-Prebuilt wheels are available for Python 3.9 to 3.15 on Linux (x86_64), macOS (Intel and Apple Silicon) and Windows (64 bit). Anything else gets built from source, so you'll need a C++17 compiler. More in the [installation guide](https://github.com/tensednet/tensednet/wiki/Installation).
+Prebuilt wheels cover **Python 3.9 to 3.15** on Linux (`x86_64`), macOS (Intel and Apple Silicon), and Windows (64 bit). Anything else builds from source and needs a C++17 compiler. See the [installation guide](https://github.com/tensednet/tensednet/wiki/Installation).
 
-## Quick start
+## Quick Start
 
-The hello world of neural nets, learning XOR:
+<details>
+<summary><strong>Example 1: Learning XOR</strong></summary>
 
 ```python
 import tensednet as tn
@@ -39,9 +60,12 @@ for epoch in range(2000):
 print(model(x).data.round(2).ravel())   # [0. 1. 1. 0.]
 ```
 
-### Another one: learn y = x²
+</details>
 
-A slightly bigger network fits a curve and is then tested on points it never saw (full script in [`examples/regression.py`](examples/regression.py)):
+<details open>
+<summary><strong>Example 2: Fitting <code>y = x²</code></strong></summary>
+
+A slightly deeper network trained on `[-1, 1]` and checked on unseen inputs (full script in [`examples/regression.py`](examples/regression.py)):
 
 ```python
 import numpy as np
@@ -53,7 +77,11 @@ tn.manual_seed(0)
 xs = np.linspace(-1, 1, 64, dtype=np.float32).reshape(-1, 1)
 x, y = tn.Tensor(xs), tn.Tensor(xs ** 2)
 
-model = nn.Sequential(nn.Linear(1, 16), nn.ReLU(), nn.Linear(16, 16), nn.ReLU(), nn.Linear(16, 1))
+model = nn.Sequential(
+    nn.Linear(1, 16), nn.ReLU(),
+    nn.Linear(16, 16), nn.ReLU(),
+    nn.Linear(16, 1),
+)
 opt = optim.SGD(model.parameters(), lr=0.05)
 
 for epoch in range(3001):
@@ -66,54 +94,50 @@ test = np.array([[-0.9], [0.3], [0.8]], dtype=np.float32)
 print(model(tn.Tensor(test)).data.ravel())   # close to [0.81, 0.09, 0.64]
 ```
 
-## What's in here
+</details>
 
-- `Tensor` (float32, CPU) with reverse mode autograd
-- `+ - *` with broadcasting, `@` / `matmul` with batch dims
-- `relu`, `sum`, `mean`
-- `nn.Module`, `nn.Linear`, `nn.ReLU`, `nn.Sequential`, `nn.mse_loss`
-- `optim.SGD`
+## What's Inside
 
-## Docs
+| Layer | Status | Details |
+| :--- | :--- | :--- |
+| Tensor & autograd | Ready | `float32` CPU `Tensor` with reverse mode autograd |
+| Math ops | Ready | `+`, `-`, `*` with broadcasting; `@` / `matmul` with batch dims; `relu`, `sum`, `mean` |
+| Neural net API | Ready | `nn.Module`, `nn.Linear`, `nn.ReLU`, `nn.Sequential`, `nn.mse_loss` |
+| Optimizer | Ready | `optim.SGD` |
+| GPU & extra dtypes | Planned | No CUDA/Metal yet, no `float16`/`bfloat16`/`float64` |
+| Layout & convs | Planned | No views/reshape, no convolutions |
 
-- [Usage guide](docs/usage.md): a quick tour of everything above
-- [Wiki](https://github.com/tensednet/tensednet/wiki): getting started, API reference, how it works inside, FAQ
-- [Changelog](CHANGELOG.md)
+Track priorities on the [roadmap](https://github.com/tensednet/tensednet/wiki/Roadmap).
 
-## Read the blogs
+## Docs and Writeups
 
-I write about building this thing, math included:
+- **Reference:** [Usage guide](docs/usage.md), [Wiki](https://github.com/tensednet/tensednet/wiki), [Changelog](CHANGELOG.md)
+- **Autograd math:** [Chain Rule Goes Brrr: How Autograd Works in TensedNet](https://vintellx.com/blog/autograd-math)
+- **Memory debugging:** [My Tensors Never Died: Hunting a shared_ptr Cycle in TensedNet](https://vintellx.com/blog/shared-ptr-leak) (the 6 MB/iter leak)
 
-- [Chain Rule Goes Brrr: How Autograd Works in TensedNet](https://vintellx.com/blog/autograd-math): the chain rule to the C++ code
-- [My Tensors Never Died: Hunting a shared_ptr Cycle in TensedNet](https://vintellx.com/blog/shared-ptr-leak): the memory leak that ate 6 MB per iteration
-
-## Project layout
+## Project Layout
 
 ```text
 core/
   include/tensednet/   tensor.h, tensor_impl.h
-  src/tensor.cpp       the tensor, ops and autograd
+  src/tensor.cpp       tensor, ops, and autograd
   bindings/            pybind11 glue
-tensednet/             the python side: nn, optim
-tests/                 pytest, gradients checked numerically
+tensednet/             python layer: nn, optim
+tests/                 pytest suite with numerical gradient checks
 examples/              xor.py, regression.py
 docs/                  usage guide
 ```
 
-## Not yet
-
-No GPU, no other dtypes, no views/reshape, no conv. One thing at a time. The plan lives on the [roadmap](https://github.com/tensednet/tensednet/wiki/Roadmap).
-
 ## Development
 
 ```bash
-git clone https://github.com/tensednet/tensednet.git
+git clone [https://github.com/tensednet/tensednet.git](https://github.com/tensednet/tensednet.git)
 cd tensednet
 pip install -e ".[test]"
 pytest
 ```
 
-After changing any C++ file, run the `pip install -e` line again to recompile. More in the [contributing guide](https://github.com/tensednet/tensednet/wiki/Contributing).
+After editing C++ files, rerun `pip install -e ".[test]"` to rebuild. More in the [contributing guide](https://github.com/tensednet/tensednet/wiki/Contributing).
 
 ## License
 
