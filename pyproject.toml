@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61", "wheel", "pybind11>=2.10"]
+requires = ["setuptools>=77", "wheel", "pybind11>=2.10"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,14 +7,36 @@ name = "tensednet"
 version = "0.1.0"
 description = "A deep learning framework from scratch in C++ with Python bindings"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Your Name" }]
+keywords = ["deep-learning", "autograd", "neural-networks", "pybind11", "cpp"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy"]
 
 [project.optional-dependencies]
 test = ["pytest"]
 
 [project.urls]
+Homepage = "https://github.com/tensednet/tensednet"
 Repository = "https://github.com/tensednet/tensednet"
+Issues = "https://github.com/tensednet/tensednet/issues"
 
 [tool.setuptools.packages.find]
 include = ["tensednet*"]
+
+[tool.cibuildwheel]
+test-requires = "pytest"
+test-command = "pytest {project}/tests"
+skip = "*-musllinux_*"
+
+[tool.cibuildwheel.macos]
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.15" }
