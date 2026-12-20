@@ -36,7 +36,7 @@ include = ["tensednet*"]
 [tool.cibuildwheel]
 test-requires = "pytest"
 test-command = "pytest {project}/tests"
-skip = "*-musllinux_*"
+skip = "*-musllinux_* cp31?t-* *-win32"
 
 [tool.cibuildwheel.macos]
 environment = { MACOSX_DEPLOYMENT_TARGET = "10.15" }
