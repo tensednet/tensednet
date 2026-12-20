@@ -1,6 +1,6 @@
 <h3 align="center">
 <pre>
-  _____                    _ _ _   _      _   
+  _____                       _ _   _      _   
  |_   _|__ _ __  ___  ___  __| | \ | | ___| |_ 
    | |/ _ \ '_ \/ __|/ _ \/ _` |  \| |/ _ \ __|
    | |  __/ | | \__ \  __/ (_| | |\  |  __/ |_ 
@@ -11,9 +11,15 @@
 <p align="center">A deep learning framework written from scratch in C++, usable from Python through pybind11.</p>
 
 <p align="center">
-  <a href="https://pypi.org/project/tensednet/"><img src="https://img.shields.io/pypi/v/tensednet.svg" alt="PyPI"></a>
-  <a href="https://img.shields.io/badge/python-3.9%2B-blue.svg" alt="Python"></a>
-  <a href="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>
+  <a href="https://pypi.org/project/tensednet/">
+    <img src="https://img.shields.io/pypi/v/tensednet.svg" alt="PyPI">
+  </a>
+  <a href="https://pypi.org/project/tensednet/">
+    <img src="https://img.shields.io/badge/python-3.9%2B-blue" alt="Python">
+  </a>
+  <a href="https://github.com/tensednet/tensednet/blob/master/LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT">
+  </a>
 </p>
 
 <h3 align="center">
