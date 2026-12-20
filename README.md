@@ -1,4 +1,4 @@
-# tensednet
+# TensedNet
 
 [![PyPI](https://img.shields.io/pypi/v/tensednet.svg)](https://pypi.org/project/tensednet/)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://pypi.org/project/tensednet/)
